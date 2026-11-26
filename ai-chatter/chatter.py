@@ -36,6 +36,12 @@ try:
 except ImportError:
     sys.exit("Missing the openai package. Start the program with ./run.sh")
 
+# ---------------------------------------------------------------------------
+# Your OpenAI key goes between the quotes, e.g. OPENAI_API_KEY = "sk-abc123..."
+# Do not push this file to GitHub with the key in it.
+OPENAI_API_KEY = ""
+# ---------------------------------------------------------------------------
+
 SAMPLE_RATE = 24000  # OpenAI "pcm" speech output: 24 kHz, 16-bit, mono
 
 
@@ -209,7 +215,7 @@ def _clean_key(text):
 
 def load_api_key():
     """Find the OpenAI key; if there is none, ask for it once and save it."""
-    key = _clean_key(os.getenv("OPENAI_API_KEY", ""))
+    key = _clean_key(OPENAI_API_KEY) or _clean_key(os.getenv("OPENAI_API_KEY", ""))
     if key:
         return key
     for path in KEY_PLACES:
