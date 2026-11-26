@@ -10,35 +10,54 @@ that sleep is important and Joe is trying to sleep.
   voice. Both are told to speak softly and calmly.
 - The next line is written and voiced while the current one plays, so the gaps stay short.
 
-## Setup (once)
+## Setup on Bazzite (once)
 
-You need Python 3.9 or newer and an OpenAI API key from https://platform.openai.com/api-keys.
+Bazzite already has everything the program needs (Python 3 and PipeWire's `pw-play`
+for sound). Nothing gets layered with `rpm-ostree`, nothing is installed system-wide,
+and no reboot is needed.
+
+1. Get an OpenAI API key from https://platform.openai.com/api-keys.
+2. Download this folder into your home directory, for example `~/ai-chatter`.
+3. Open a terminal (Konsole) and run:
 
 ```bash
-cd ai-chatter
-pip install -r requirements.txt
+cd ~/ai-chatter
 ```
 
-On Linux, `sounddevice` also needs PortAudio: `sudo apt install libportaudio2`.
-Windows and macOS need nothing extra.
+```bash
+chmod +x run.sh
+```
+
+4. Save your key in a file named `openai_key.txt` in that folder. Replace `sk-...` with
+   your key:
+
+```bash
+echo "sk-..." > openai_key.txt
+```
+
+```bash
+chmod 600 openai_key.txt
+```
+
+`openai_key.txt` is listed in `.gitignore`, so it is never committed.
 
 ## Run
 
-Linux / macOS:
-
 ```bash
-export OPENAI_API_KEY="sk-..."
-python3 chatter.py
+./run.sh
 ```
 
-Windows (PowerShell):
+The first run takes about a minute. It builds a private Python environment in
+`~/.local/share/ai-chatter/venv` and installs the `openai` package there. Later runs
+start right away. Press **Ctrl+C** to stop.
 
-```powershell
-$env:OPENAI_API_KEY="sk-..."
-python chatter.py
-```
+Options go after `./run.sh`, for example `./run.sh --turns 20 --volume 0.5`.
 
-Press **Ctrl+C** to stop.
+Sound plays through `pw-play` (PipeWire), so it goes to whatever output Bazzite is set
+to. If that is missing, the program tries `paplay`, `aplay`, then `ffplay`. On macOS
+it uses `afplay`, and on Windows the built-in `winsound` (run `python chatter.py` there).
+
+To remove it completely, delete the folder and `~/.local/share/ai-chatter`.
 
 ## Options
 

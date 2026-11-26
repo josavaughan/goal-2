@@ -10,25 +10,29 @@ Two AIs that talk about nothing in particular, out loud, forever.
 The next line is written and voiced while the current one is playing, so the
 gaps between speakers stay short.
 
-Usage:
-    export OPENAI_API_KEY=sk-...
-    python chatter.py                 # talk until Ctrl+C
-    python chatter.py --turns 20      # stop after 20 lines
-    python chatter.py --text-only     # print only, no audio (cheaper)
+Usage (Bazzite / Linux):
+    ./run.sh                          # talk until Ctrl+C
+    ./run.sh --turns 20               # stop after 20 lines
+    ./run.sh --text-only              # print only, no audio (cheaper)
 """
 
 import argparse
+import array
 import os
 import random
+import shutil
+import subprocess
 import sys
+import tempfile
 import threading
 import time
+import wave
 from dataclasses import dataclass
 
 try:
     from openai import OpenAI
 except ImportError:
-    sys.exit("Missing package: run  pip install -r requirements.txt")
+    sys.exit("Missing the openai package. Start the program with ./run.sh")
 
 SAMPLE_RATE = 24000  # OpenAI "pcm" speech output: 24 kHz, 16-bit, mono
 
@@ -140,14 +144,56 @@ class Conversation:
         return resp.content
 
 
-def play_pcm(pcm_bytes, volume):
-    import numpy as np
-    import sounddevice as sd
+def _to_wav(pcm_bytes, volume):
+    """Scale raw 16-bit PCM by volume and wrap it in a WAV file. Returns the path."""
+    samples = array.array("h")
+    samples.frombytes(pcm_bytes[: len(pcm_bytes) // 2 * 2])
+    if volume != 1.0:
+        for i, v in enumerate(samples):
+            samples[i] = max(-32768, min(32767, int(v * volume)))
+    fd, path = tempfile.mkstemp(suffix=".wav", prefix="ai-chatter-")
+    os.close(fd)
+    with wave.open(path, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(SAMPLE_RATE)
+        w.writeframes(samples.tobytes())
+    return path
 
-    audio = np.frombuffer(pcm_bytes, dtype=np.int16).astype(np.float32) / 32768.0
-    audio *= volume
-    sd.play(audio, SAMPLE_RATE)
-    sd.wait()
+
+# Players tried in order. pw-play (PipeWire) is built into Bazzite and Fedora.
+PLAYERS = [
+    ["pw-play"],
+    ["paplay"],
+    ["aplay", "-q"],
+    ["ffplay", "-nodisp", "-autoexit", "-loglevel", "quiet"],
+    ["afplay"],  # macOS
+]
+
+
+def find_player():
+    if sys.platform == "win32":
+        return "winsound"
+    for cmd in PLAYERS:
+        if shutil.which(cmd[0]):
+            return cmd
+    return None
+
+
+def play_pcm(pcm_bytes, volume, player):
+    path = _to_wav(pcm_bytes, volume)
+    try:
+        if player == "winsound":
+            import winsound
+            winsound.PlaySound(path, winsound.SND_FILENAME)
+        else:
+            subprocess.run(player + [path], check=False,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    finally:
+        try:
+            os.remove(path)
+        except OSError:
+            pass
 
 
 def main():
@@ -164,14 +210,14 @@ def main():
     args = p.parse_args()
 
     if not os.getenv("OPENAI_API_KEY"):
-        sys.exit("Set OPENAI_API_KEY first (see README.md).")
+        sys.exit("No OpenAI key. Put it in openai_key.txt next to run.sh (see README.md).")
 
+    player = None
     if not args.text_only:
-        try:
-            import numpy  # noqa: F401
-            import sounddevice  # noqa: F401
-        except (ImportError, OSError) as e:
-            sys.exit(f"Audio unavailable ({e}). Install requirements or use --text-only.")
+        player = find_player()
+        if not player:
+            sys.exit("No audio player found (looked for pw-play, paplay, aplay, ffplay). "
+                     "Use --text-only, or install one.")
 
     client = OpenAI()
     convo = Conversation(client, args)
@@ -219,7 +265,7 @@ def main():
                 worker.start()
 
             if audio:
-                play_pcm(audio, args.volume)
+                play_pcm(audio, args.volume, player)
             else:
                 time.sleep(1.5)
             if done:

@@ -1,3 +1,1 @@
 openai>=1.50
-numpy
-sounddevice
