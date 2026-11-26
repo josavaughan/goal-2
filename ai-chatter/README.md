@@ -58,6 +58,8 @@ To remove it completely, delete the folder and `~/.local/share/ai-chatter`.
 | Option | Default | What it does |
 |---|---|---|
 | `--turns N` | 0 (forever) | Stop after N lines |
+| `--hours N` | 0 (no limit) | Stop after N hours |
+| `--max-cost D` | 0 (no limit) | Stop once the estimated spend reaches D dollars |
 | `--text-only` | off | Print the conversation, no audio (cheaper) |
 | `--sleep-every N` | 7 | About how many lines between sleep / Joe reminders |
 | `--volume X` | 0.8 | Playback volume, 0.0 to 1.0 |
@@ -71,6 +73,16 @@ To change names, voices or personalities, edit the `SPEAKERS` list at the top of
 sage, shimmer and verse.
 
 ## Cost
+
+The program prints a running cost estimate under each line and a total when it stops.
+With the default models it comes to about $0.003 per line, roughly $0.90 an hour.
+
+For an overnight run that cannot go over budget, and that keeps the computer from
+suspending (the screen can still turn off):
+
+```bash
+systemd-inhibit --what=sleep --why="AI Chatter" ./run.sh --hours 8 --max-cost 7
+```
 
 Each line is one short chat request plus a few seconds of speech, a fraction of a cent.
 If it runs all day, it adds up. Use `--turns` or set a monthly spending limit in your

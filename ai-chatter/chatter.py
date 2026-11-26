@@ -42,6 +42,13 @@ except ImportError:
 OPENAI_API_KEY = ""
 # ---------------------------------------------------------------------------
 
+# Prices used for the cost estimate (US dollars), for the default models.
+# Check https://platform.openai.com/docs/pricing if OpenAI changes them.
+CHAT_IN_PER_M = 0.15     # gpt-4o-mini, per 1M input tokens
+CHAT_OUT_PER_M = 0.60    # gpt-4o-mini, per 1M output tokens
+TTS_TEXT_PER_M = 0.60    # gpt-4o-mini-tts, per 1M text input tokens
+TTS_PER_MINUTE = 0.015   # gpt-4o-mini-tts, per minute of speech produced
+
 SAMPLE_RATE = 24000  # OpenAI "pcm" speech output: 24 kHz, 16-bit, mono
 
 
@@ -106,6 +113,8 @@ class Conversation:
         self.client = client
         self.args = args
         self.history = []  # list of (speaker_name, text)
+        self.cost = 0.0  # estimated dollars spent so far
+        self.lock = threading.Lock()
         self.turns_since_sleep = 0
 
     def _want_sleep_line(self):
@@ -130,6 +139,10 @@ class Conversation:
             temperature=1.0,
             max_tokens=120,
         )
+        usage = getattr(resp, "usage", None)
+        tin = getattr(usage, "prompt_tokens", None) or sum(len(m["content"]) for m in messages) // 4
+        tout = getattr(usage, "completion_tokens", None) or 40
+        self._add_cost(tin * CHAT_IN_PER_M / 1e6 + tout * CHAT_OUT_PER_M / 1e6)
         text = (resp.choices[0].message.content or "").strip().strip('"')
         if not text:
             text = "Hm. Anyway."
@@ -149,7 +162,15 @@ class Conversation:
         if self.args.tts_model.startswith("gpt-4o"):
             kwargs["instructions"] = speaker.voice_style
         resp = self.client.audio.speech.create(**kwargs)
-        return resp.content
+        audio = resp.content
+        seconds = len(audio) / (SAMPLE_RATE * 2)
+        text_tokens = (len(text) + len(kwargs.get("instructions", ""))) // 4
+        self._add_cost(seconds / 60 * TTS_PER_MINUTE + text_tokens * TTS_TEXT_PER_M / 1e6)
+        return audio
+
+    def _add_cost(self, dollars):
+        with self.lock:
+            self.cost += dollars
 
 
 def _to_wav(pcm_bytes, volume):
@@ -262,6 +283,9 @@ def main():
                    help="about how many lines between sleep / Joe reminders (default 7)")
     p.add_argument("--memory", type=int, default=12, help="how many recent lines each AI remembers")
     p.add_argument("--pause", type=float, default=0.6, help="seconds of silence between lines")
+    p.add_argument("--hours", type=float, default=0, help="stop after this many hours (0 = no limit)")
+    p.add_argument("--max-cost", type=float, default=0,
+                   help="stop once estimated spend reaches this many dollars (0 = no limit)")
     p.add_argument("--volume", type=float, default=0.8, help="playback volume, 0.0 to 1.0")
     args = p.parse_args()
 
@@ -301,15 +325,34 @@ def main():
                 time.sleep(delay)
                 delay = min(delay * 2, 60)
 
-    print("Two voices, talking about nothing. Press Ctrl+C to stop.\n")
+    limits = []
+    if args.hours:
+        limits.append(f"{args.hours:g} hours")
+    if args.max_cost:
+        limits.append(f"${args.max_cost:.2f}")
+    print("Two voices, talking about nothing. Press Ctrl+C to stop.")
+    print(f"Stops at: {', '.join(limits)}.\n" if limits else "\n")
+    started = time.time()
+
+    def summary(reason):
+        mins = (time.time() - started) / 60
+        print(f"\n{reason} {turn + 1} lines, {mins:.0f} minutes, "
+              f"about ${convo.cost:.2f} spent (estimate; your OpenAI usage page has the real figure).")
+
     turn = 0
     current = produce_with_retry(turn)
     try:
         while True:
             speaker, text, audio = current
-            print(f"{speaker.name}: {text}\n", flush=True)
+            mins = (time.time() - started) / 60
+            print(f"{speaker.name}: {text}\n    [{mins:.0f} min, about ${convo.cost:.2f} so far]\n",
+                  flush=True)
 
-            done = args.turns and turn + 1 >= args.turns
+            done = bool(
+                (args.turns and turn + 1 >= args.turns)
+                or (args.hours and time.time() - started >= args.hours * 3600)
+                or (args.max_cost and convo.cost >= args.max_cost)
+            )
             # Prepare the next line in the background while this one plays.
             box = {}
             worker = None
@@ -324,13 +367,14 @@ def main():
             else:
                 time.sleep(1.5)
             if done:
+                summary("Done.")
                 break
             time.sleep(args.pause)
             worker.join()
             current = box["r"]
             turn += 1
     except KeyboardInterrupt:
-        print("\nShh. Stopped.")
+        summary("Shh. Stopped.")
 
 
 if __name__ == "__main__":
