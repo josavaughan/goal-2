@@ -28,18 +28,12 @@ cd ~/ai-chatter
 chmod +x run.sh
 ```
 
-4. Save your key in a file named `openai_key.txt` in that folder. Replace `sk-...` with
-   your key:
+The first time you start it, the program asks you to paste your OpenAI key (nothing
+shows while you paste; that is normal). It saves the key in `openai_key.txt` in this
+folder, readable only by you, and does not ask again. `openai_key.txt` is listed in
+`.gitignore`, so it is never committed.
 
-```bash
-echo "sk-..." > openai_key.txt
-```
-
-```bash
-chmod 600 openai_key.txt
-```
-
-`openai_key.txt` is listed in `.gitignore`, so it is never committed.
+To change the key later, delete `openai_key.txt` and run again.
 
 ## Run
 
@@ -47,7 +41,7 @@ chmod 600 openai_key.txt
 ./run.sh
 ```
 
-The first run takes about a minute. It builds a private Python environment in
+The first run takes about a minute and asks for your key. It builds a private Python environment in
 `~/.local/share/ai-chatter/venv` and installs the `openai` package there. Later runs
 start right away. Press **Ctrl+C** to stop.
 

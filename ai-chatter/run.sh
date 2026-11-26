@@ -13,9 +13,4 @@ if [ ! -x "$VENV/bin/python" ]; then
     echo "Setup done."
 fi
 
-if [ -z "$OPENAI_API_KEY" ] && [ -f openai_key.txt ]; then
-    OPENAI_API_KEY="$(tr -d '[:space:]' < openai_key.txt)"
-    export OPENAI_API_KEY
-fi
-
 exec "$VENV/bin/python" chatter.py "$@"

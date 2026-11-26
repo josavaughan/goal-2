@@ -17,6 +17,8 @@ Usage (Bazzite / Linux):
 """
 
 import argparse
+import getpass
+import glob
 import array
 import os
 import random
@@ -196,6 +198,54 @@ def play_pcm(pcm_bytes, volume, player):
             pass
 
 
+HERE = os.path.dirname(os.path.abspath(__file__))
+KEY_FILE = os.path.join(HERE, "openai_key.txt")
+KEY_PLACES = [KEY_FILE, os.path.expanduser("~/.config/ai-chatter/openai_key.txt")]
+
+
+def _clean_key(text):
+    return text.replace("\ufeff", "").strip().strip("'\"").strip()
+
+
+def load_api_key():
+    """Find the OpenAI key; if there is none, ask for it once and save it."""
+    key = _clean_key(os.getenv("OPENAI_API_KEY", ""))
+    if key:
+        return key
+    for path in KEY_PLACES:
+        if os.path.isfile(path):
+            with open(path, encoding="utf-8", errors="ignore") as f:
+                key = _clean_key(f.read())
+            if key:
+                return key
+            print(f"{path} is empty.")
+
+    print("No OpenAI key found. Looked in:")
+    for path in KEY_PLACES:
+        print(f"  {path}")
+    near = [f for d in (HERE, os.path.expanduser("~"))
+            for f in glob.glob(os.path.join(d, "*key*")) if f not in KEY_PLACES]
+    if near:
+        print("Similar files that are not being used:")
+        for f in near:
+            print(f"  {f}")
+
+    if not sys.stdin.isatty():
+        sys.exit("Put your key in the first file listed above and run again.")
+    key = _clean_key(getpass.getpass(
+        "\nPaste your OpenAI key (starts with sk-) and press Enter.\n"
+        "Nothing shows while you paste; that is normal.\nKey: "))
+    if not key:
+        sys.exit("No key entered.")
+    if not key.startswith("sk-"):
+        print("Warning: OpenAI keys normally start with sk-. Using it anyway.")
+    fd = os.open(KEY_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(key + "\n")
+    print(f"Saved to {KEY_FILE}. You will not be asked again.\n")
+    return key
+
+
 def main():
     p = argparse.ArgumentParser(description="Two AIs chatting about nothing, out loud.")
     p.add_argument("--turns", type=int, default=0, help="stop after this many lines (0 = forever)")
@@ -209,8 +259,7 @@ def main():
     p.add_argument("--volume", type=float, default=0.8, help="playback volume, 0.0 to 1.0")
     args = p.parse_args()
 
-    if not os.getenv("OPENAI_API_KEY"):
-        sys.exit("No OpenAI key. Put it in openai_key.txt next to run.sh (see README.md).")
+    api_key = load_api_key()
 
     player = None
     if not args.text_only:
@@ -219,7 +268,7 @@ def main():
             sys.exit("No audio player found (looked for pw-play, paplay, aplay, ffplay). "
                      "Use --text-only, or install one.")
 
-    client = OpenAI()
+    client = OpenAI(api_key=api_key)
     convo = Conversation(client, args)
 
     # Seed the conversation with a gentle opener from the first speaker.
