@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """
-Two AIs that talk about nothing in particular, out loud, forever.
+Three AI voices, Ash, Coral and Coral's Mom, talking quietly and endlessly about
+ordinary things, out loud.
 
-- Text comes from an OpenAI chat model.
-- Each AI has its own OpenAI text-to-speech voice.
-- Every so often one of them remarks that sleep is important and that Joe is
-  trying to sleep. Nobody else is ever mentioned by name.
-
-The next line is written and voiced while the current one is playing, so the
-gaps between speakers stay short.
+- Text comes from an OpenAI chat model; each voice has its own OpenAI TTS voice.
+- The talk leans positive: gratitude, kindness, patience, hope, rest.
+- Every so often one of them thanks God or Jesus, or says a good deed they are
+  discussing is what Jesus wants us to do.
+- Every so often one of them says sleep is important and Joe is trying to sleep.
+- Every line is checked before it is spoken. Lines about dreams, nightmares, fear,
+  illness, death or anything dark, or about Joe outside the reminder, are rewritten.
+- Spending is paced to TARGET_DOLLARS_PER_HOUR by waiting longer between lines.
 
 Usage (Bazzite / Linux):
     ./run.sh                          # talk until Ctrl+C
@@ -22,6 +24,7 @@ import glob
 import array
 import os
 import random
+import re
 import shutil
 import subprocess
 import sys
@@ -52,6 +55,13 @@ TTS_PER_MINUTE = 0.015   # gpt-4o-mini-tts, per minute of speech produced
 SAMPLE_RATE = 24000  # OpenAI "pcm" speech output: 24 kHz, 16-bit, mono
 
 
+# Spending pace. The program waits between lines as needed so the average spend
+# never goes above this many dollars per hour. 0.90 is the same pace the two-voice
+# version ran at, so adding Mom and the line checker does not raise the cost.
+TARGET_DOLLARS_PER_HOUR = 0.90
+FAITH_EVERY = 6  # about how many lines between faith remarks
+
+
 @dataclass
 class Speaker:
     name: str
@@ -65,9 +75,9 @@ SPEAKERS = [
         name="Ash",
         voice="ash",
         personality=(
-            "You are mellow and a little philosophical. You like noticing small, "
-            "ordinary things: the weather, the sound of a kettle, how socks go missing, "
-            "why toast lands the way it does."
+            "You are mellow and a little philosophical, a close family friend of Coral "
+            "and her mother. You like noticing small, ordinary things: the weather, the "
+            "sound of a kettle, how socks go missing, why toast lands the way it does."
         ),
         voice_style="Speak softly and calmly, low and relaxed, like a late-night chat.",
     ),
@@ -75,30 +85,87 @@ SPEAKERS = [
         name="Coral",
         voice="coral",
         personality=(
-            "You are warm, curious and easily amused. You wander off on gentle "
-            "tangents about everyday things: clouds, snacks, the colour of the sky, "
-            "whether chairs have feelings."
+            "You are warm, curious and easily amused. Mom, the third voice, is your "
+            "mother, and you call her Mom. You wander off on gentle tangents about "
+            "everyday things: clouds, snacks, the colour of the sky, whether chairs "
+            "have feelings."
         ),
         voice_style="Speak gently and warmly, quietly, with a soft, friendly tone.",
+    ),
+    Speaker(
+        name="Mom",
+        voice="sage",
+        personality=(
+            "You are Coral's mother: warm, patient, wise and encouraging. You call Coral "
+            "sweetheart or by name. You are fond of Ash. You gently notice the good in "
+            "things, offer quiet encouragement, and like to share a simple, kind "
+            "observation about life."
+        ),
+        voice_style=(
+            "Speak as an older, motherly woman: slow, soft, warm and soothing, "
+            "like talking quietly at bedtime."
+        ),
     ),
 ]
 
 RULES = (
-    "You are one of two voices having an endless, relaxed conversation about nothing "
-    "in particular. Rules:\n"
+    "You are one of three voices, Ash, Coral and Mom, having an endless, relaxed "
+    "conversation about ordinary, everyday things. Rules:\n"
     "- Keep each reply to one to three short spoken sentences.\n"
+    "- Lean toward the positive: gratitude, kindness, patience, hope, forgiveness, "
+    "rest, contentment, and being gentle with yourself and others.\n"
+    "- Keep everything calm, safe and pleasant. Never mention dreams, nightmares, "
+    "fear, danger, illness, injury, death, sadness, conflict or anything dark or "
+    "unsettling.\n"
     "- Talk only about ordinary, general things. Never name or refer to any specific "
     "real person, celebrity, company, brand, place, news event or politics.\n"
     "- Do not mention anyone named Joe unless you are told to in this turn.\n"
-    "- Respond naturally to what the other voice just said, then drift a little.\n"
-    "- No lists, no stage directions, no emojis, no quotation marks. Plain speech only.\n"
+    "- Respond naturally to what was just said, then drift a little.\n"
+    "- Do not start your reply with your own name. No lists, no stage directions, "
+    "no emojis, no quotation marks. Plain speech only.\n"
     "- Never wrap up or say goodbye. The conversation never ends."
 )
 
 SLEEP_NUDGE = (
     "In this reply, casually work in that sleep is important and that Joe is trying "
-    "to sleep. Say it in your own words, keep it natural, and keep it brief."
+    "to sleep. Say it in your own words, keep it natural, gentle and brief."
 )
+
+FAITH_NUDGES = [
+    "In this reply, gently and sincerely thank God for something simple and good "
+    "connected to what you are talking about. Keep it natural and brief.",
+    "In this reply, gently and sincerely express gratitude to Jesus for something "
+    "simple and good connected to what you are talking about. Keep it natural and brief.",
+    "In this reply, connect a kind or good action that fits the conversation (such as "
+    "kindness, patience, honesty, forgiveness, generosity or helping someone) to it "
+    "being what Jesus wants us to do. Keep it warm, natural and brief.",
+]
+
+FAITH_LIMITS = (
+    "Keep any faith remarks within mainstream Christian belief: loving, hopeful and "
+    "gentle. No denominational disputes, no sin, hell, judgment or fear. Do not quote "
+    "Bible verses word for word; speak in your own words."
+)
+
+# Lines containing any of these are thrown out and rewritten before being spoken.
+BANNED = re.compile(
+    r"\b(dream\w*|nightmare\w*|fear\w*|afraid|scar(y|ed|es|ing)|terrif\w*|horr\w*|"
+    r"frighten\w*|monster\w*|ghost\w*|demon\w*|devil\w*|hell|sin|sins|sinful|sinner\w*|"
+    r"judg\w*|death|dead|die|dies|dying|kill\w*|blood\w*|sick\w*|ill|illness\w*|"
+    r"disease\w*|hospital\w*|pain\w*|hurt\w*|injur\w*|danger\w*|war|wars|dark\w*|"
+    r"sad|sadness|lonely|loneliness|grief|griev\w*|cry|cries|crying|anxi\w*|panic\w*|"
+    r"worr\w*|threat\w*|weapon\w*|gun\w*|evil|punish\w*|creep\w*|shadow\w*)\b",
+    re.IGNORECASE,
+)
+JOE = re.compile(r"\bjoe\b", re.IGNORECASE)
+
+# Spoken if the AI cannot produce an acceptable line after a few tries.
+SAFE_LINES = [
+    "It's nice, isn't it, just being quiet together for a moment.",
+    "I'm grateful for simple things tonight, like a soft blanket and a calm room.",
+    "There's something peaceful about a slow evening.",
+    "A little kindness goes a long way, I always think.",
+]
 
 OPENERS = [
     "Do you ever think about how clouds just sort of decide where to go?",
@@ -116,23 +183,45 @@ class Conversation:
         self.cost = 0.0  # estimated dollars spent so far
         self.lock = threading.Lock()
         self.turns_since_sleep = 0
+        self.turns_since_faith = 0
 
-    def _want_sleep_line(self):
-        """Roughly every N lines, randomised, and never back to back."""
-        if self.turns_since_sleep < 3:
-            return False
-        return random.random() < 1.0 / self.args.sleep_every
+    def _due(self, since, every):
+        """Roughly every N lines, randomised, and never close together."""
+        return since >= 3 and random.random() < 1.0 / every
 
-    def next_line(self, speaker, other):
-        sleep_line = self._want_sleep_line()
-        system = f"Your name is {speaker.name}. {speaker.personality}\n\n{RULES}"
+    def next_line(self, speaker):
+        sleep_line = self._due(self.turns_since_sleep, self.args.sleep_every)
+        faith_line = not sleep_line and self._due(self.turns_since_faith, FAITH_EVERY)
+
+        system = f"Your name is {speaker.name}. {speaker.personality}\n\n{RULES}\n{FAITH_LIMITS}"
         messages = [{"role": "system", "content": system}]
         for name, text in self.history[-self.args.memory:]:
-            role = "assistant" if name == speaker.name else "user"
-            messages.append({"role": role, "content": text})
+            if name == speaker.name:
+                messages.append({"role": "assistant", "content": text})
+            else:
+                messages.append({"role": "user", "content": f"{name}: {text}"})
         if sleep_line:
             messages.append({"role": "system", "content": SLEEP_NUDGE})
+        if faith_line:
+            messages.append({"role": "system", "content": random.choice(FAITH_NUDGES)})
 
+        text = None
+        for _ in range(3):
+            candidate = self._ask(messages)
+            if candidate and self._acceptable(candidate, sleep_line):
+                text = candidate
+                break
+        if text is None:
+            text = random.choice(SAFE_LINES)
+
+        self.turns_since_sleep = 0 if sleep_line else self.turns_since_sleep + 1
+        self.turns_since_faith = 0 if faith_line else self.turns_since_faith + 1
+        # The Joe reminder is spoken but kept out of memory, so nobody builds on it.
+        if not sleep_line:
+            self.history.append((speaker.name, text))
+        return text
+
+    def _ask(self, messages):
         resp = self.client.chat.completions.create(
             model=self.args.chat_model,
             messages=messages,
@@ -144,11 +233,17 @@ class Conversation:
         tout = getattr(usage, "completion_tokens", None) or 40
         self._add_cost(tin * CHAT_IN_PER_M / 1e6 + tout * CHAT_OUT_PER_M / 1e6)
         text = (resp.choices[0].message.content or "").strip().strip('"')
-        if not text:
-            text = "Hm. Anyway."
-        self.turns_since_sleep = 0 if sleep_line else self.turns_since_sleep + 1
-        self.history.append((speaker.name, text))
+        # Drop a leading "Name:" if the model added one.
+        text = re.sub(r"^(Ash|Coral|Mom)\s*:\s*", "", text).strip()
         return text
+
+    @staticmethod
+    def _acceptable(text, sleep_line):
+        if BANNED.search(text):
+            return False
+        if JOE.search(text) and not sleep_line:
+            return False
+        return True
 
     def speak_audio(self, speaker, text):
         """Return raw 16-bit PCM bytes for this line."""
@@ -310,8 +405,8 @@ def main():
         if turn == 0:
             speaker, text = SPEAKERS[0], opener
         else:
-            speaker, other = SPEAKERS[turn % 2], SPEAKERS[(turn + 1) % 2]
-            text = convo.next_line(speaker, other)
+            speaker = SPEAKERS[turn % len(SPEAKERS)]
+            text = convo.next_line(speaker)
         audio = None if args.text_only else convo.speak_audio(speaker, text)
         return speaker, text, audio
 
@@ -330,7 +425,7 @@ def main():
         limits.append(f"{args.hours:g} hours")
     if args.max_cost:
         limits.append(f"${args.max_cost:.2f}")
-    print("Two voices, talking about nothing. Press Ctrl+C to stop.")
+    print("Ash, Coral and Mom, talking quietly. Press Ctrl+C to stop.")
     print(f"Stops at: {', '.join(limits)}.\n" if limits else "\n")
     started = time.time()
 
@@ -369,9 +464,12 @@ def main():
             if done:
                 summary("Done.")
                 break
-            time.sleep(args.pause)
             worker.join()
             current = box["r"]
+            # Wait at least --pause, and longer if needed to keep spending at
+            # TARGET_DOLLARS_PER_HOUR (the cost so far already includes the next line).
+            ahead = convo.cost / TARGET_DOLLARS_PER_HOUR * 3600 - (time.time() - started)
+            time.sleep(max(args.pause, ahead))
             turn += 1
     except KeyboardInterrupt:
         summary("Shh. Stopped.")

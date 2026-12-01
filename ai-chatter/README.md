@@ -1,14 +1,23 @@
 # AI Chatter
 
-Two AI voices, **Ash** and **Coral**, chatting out loud about nothing in particular:
-clouds, tea, missing socks. It goes on until you stop it. They never name real people,
-places, brands or news. About every seven lines one of them mentions, in their own words,
-that sleep is important and Joe is trying to sleep.
+Three AI voices talking quietly, endlessly, about ordinary things: **Ash**, a calm family
+friend; **Coral**; and Coral's **Mom**, who is warm, slow and encouraging.
 
-- The words come from an OpenAI chat model (`gpt-4o-mini` by default).
-- The voices come from OpenAI text-to-speech (`gpt-4o-mini-tts`), and each AI has its own
-  voice. Both are told to speak softly and calmly.
-- The next line is written and voiced while the current one plays, so the gaps stay short.
+- The talk leans positive: gratitude, kindness, patience, hope, forgiveness and rest.
+- About every six lines, one of them thanks God or Jesus for something simple and good,
+  or says a kind act they are talking about is what Jesus wants us to do. It stays within
+  mainstream Christian belief, gentle and hopeful, with no sin, hell or judgment.
+- About every seven lines, one of them says sleep is important and Joe is trying to
+  sleep. That line is kept out of their memory so they do not build on it.
+- Every line is checked by the program before it is spoken. A line that mentions dreams,
+  nightmares, fear, danger, illness, death or anything dark, or mentions Joe outside the
+  reminder, is thrown out and rewritten.
+- Spending is held to about $0.90 an hour, the same pace as the original two-voice
+  version. When needed, the program waits a few extra seconds between lines.
+
+Words come from an OpenAI chat model (`gpt-4o-mini`) and voices from OpenAI
+text-to-speech (`gpt-4o-mini-tts`). Ash uses the "ash" voice, Coral "coral", and Mom
+"sage". Names, voices and personalities are in the `SPEAKERS` list in `chatter.py`.
 
 ## Setup on Bazzite (once)
 
@@ -68,8 +77,7 @@ To remove it completely, delete the folder and `~/.local/share/ai-chatter`.
 | `--chat-model M` | gpt-4o-mini | OpenAI chat model |
 | `--tts-model M` | gpt-4o-mini-tts | OpenAI speech model (`tts-1` also works, without the soft-voice style) |
 
-To change names, voices or personalities, edit the `SPEAKERS` list at the top of
-`chatter.py`. OpenAI voices include alloy, ash, ballad, coral, echo, fable, nova, onyx,
+To change names, voices or personalities, edit the `SPEAKERS` list in `chatter.py`. OpenAI voices include alloy, ash, ballad, coral, echo, fable, nova, onyx,
 sage, shimmer and verse.
 
 ## Cost
