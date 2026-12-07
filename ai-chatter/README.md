@@ -1,12 +1,16 @@
 # AI Chatter
 
 Three AI voices talking quietly, endlessly, about ordinary things: **Ash**, a calm family
-friend; **Coral**; and Coral's **Mom**, who is warm, slow and encouraging.
+friend with the deep, warm voice of a Black American man; **Coral**; and Coral's **Mom**, who is warm, slow and encouraging.
 
 - The talk leans positive: gratitude, kindness, patience, hope, forgiveness and rest.
 - About every six lines, one of them thanks God or Jesus for something simple and good,
   or says a kind act they are talking about is what Jesus wants us to do. It stays within
   mainstream Christian belief, gentle and hopeful, with no sin, hell or judgment.
+- About half of those faith remarks quote a King James Bible verse word for word, from a
+  list of 19 peaceful verses in `chatter.py` (`KJV_VERSES`). The program checks the
+  quote against the verse text and rewrites the line if it is wrong. Add or remove
+  verses in that list.
 - About every seven lines, one of them says sleep is important and Joe is trying to
   sleep. That line is kept out of their memory so they do not build on it.
 - Every line is checked by the program before it is spoken. A line that mentions dreams,
@@ -16,7 +20,7 @@ friend; **Coral**; and Coral's **Mom**, who is warm, slow and encouraging.
   version. When needed, the program waits a few extra seconds between lines.
 
 Words come from an OpenAI chat model (`gpt-4o-mini`) and voices from OpenAI
-text-to-speech (`gpt-4o-mini-tts`). Ash uses the "ash" voice, Coral "coral", and Mom
+text-to-speech (`gpt-4o-mini-tts`). Ash uses the "onyx" voice, Coral "coral", and Mom
 "sage". Names, voices and personalities are in the `SPEAKERS` list in `chatter.py`.
 
 ## Setup on Bazzite (once)

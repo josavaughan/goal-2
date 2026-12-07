@@ -73,13 +73,17 @@ class Speaker:
 SPEAKERS = [
     Speaker(
         name="Ash",
-        voice="ash",
+        voice="onyx",
         personality=(
             "You are mellow and a little philosophical, a close family friend of Coral "
             "and her mother. You like noticing small, ordinary things: the weather, the "
             "sound of a kettle, how socks go missing, why toast lands the way it does."
         ),
-        voice_style="Speak softly and calmly, low and relaxed, like a late-night chat.",
+        voice_style=(
+            "Speak as a middle-aged Black American man with a deep, warm, resonant "
+            "baritone. Natural, dignified and kind, never exaggerated or a caricature. "
+            "Soft, calm and unhurried, like a late-night talk with family."
+        ),
     ),
     Speaker(
         name="Coral",
@@ -141,10 +145,70 @@ FAITH_NUDGES = [
     "being what Jesus wants us to do. Keep it warm, natural and brief.",
 ]
 
+# King James Version verses, quoted word for word when a verse turn comes up.
+# (reference as spoken, text). About half of the faith remarks are one of these.
+KJV_VERSES = [
+    ("Psalm 4, verse 8", "I will both lay me down in peace, and sleep: for thou, LORD, "
+     "only makest me dwell in safety."),
+    ("Psalm 23, verses 1 and 2", "The LORD is my shepherd; I shall not want. He maketh me "
+     "to lie down in green pastures: he leadeth me beside the still waters."),
+    ("Psalm 46, verse 10", "Be still, and know that I am God."),
+    ("Psalm 107, verse 1", "O give thanks unto the LORD, for he is good: for his mercy "
+     "endureth for ever."),
+    ("Psalm 118, verse 24", "This is the day which the LORD hath made; we will rejoice and "
+     "be glad in it."),
+    ("Isaiah 26, verse 3", "Thou wilt keep him in perfect peace, whose mind is stayed on "
+     "thee: because he trusteth in thee."),
+    ("Lamentations 3, verses 22 and 23", "It is of the LORD's mercies that we are not "
+     "consumed, because his compassions fail not. They are new every morning: great is "
+     "thy faithfulness."),
+    ("Numbers 6, verses 24 through 26", "The LORD bless thee, and keep thee: The LORD make "
+     "his face shine upon thee, and be gracious unto thee: The LORD lift up his "
+     "countenance upon thee, and give thee peace."),
+    ("Micah 6, verse 8", "He hath shewed thee, O man, what is good; and what doth the LORD "
+     "require of thee, but to do justly, and to love mercy, and to walk humbly with thy God?"),
+    ("Matthew 5, verse 9", "Blessed are the peacemakers: for they shall be called the "
+     "children of God."),
+    ("Matthew 7, verse 12", "Therefore all things whatsoever ye would that men should do "
+     "to you, do ye even so to them: for this is the law and the prophets."),
+    ("Matthew 11, verse 28", "Come unto me, all ye that labour and are heavy laden, and I "
+     "will give you rest."),
+    ("John 14, verse 27", "Peace I leave with you, my peace I give unto you."),
+    ("1 Corinthians 13, verse 4", "Charity suffereth long, and is kind."),
+    ("Galatians 5, verses 22 and 23", "But the fruit of the Spirit is love, joy, peace, "
+     "longsuffering, gentleness, goodness, faith, meekness, temperance: against such "
+     "there is no law."),
+    ("Ephesians 4, verse 32", "And be ye kind one to another, tenderhearted, forgiving one "
+     "another, even as God for Christ's sake hath forgiven you."),
+    ("Philippians 4, verse 7", "And the peace of God, which passeth all understanding, "
+     "shall keep your hearts and minds through Christ Jesus."),
+    ("Colossians 3, verse 15", "And let the peace of God rule in your hearts, to the which "
+     "also ye are called in one body; and be ye thankful."),
+    ("1 John 4, verse 7", "Beloved, let us love one another: for love is of God; and every "
+     "one that loveth is born of God, and knoweth God."),
+]
+
+VERSE_NUDGE = (
+    "In this reply, quote this verse from the King James Bible exactly, word for word, "
+    "and say where it is from, for example 'as {ref} says'. You may add one short, warm "
+    "sentence of your own connecting it to the conversation.\n{ref}: {text}"
+)
+
+
+def _words(text):
+    return re.sub(r"[^a-z0-9' ]+", " ", text.lower().replace("\u2019", "'")).split()
+
+
+def contains_verse(line, verse):
+    """True if the line contains the verse word for word (ignoring punctuation and case)."""
+    return " ".join(_words(verse)) in " ".join(_words(line))
+
+
 FAITH_LIMITS = (
     "Keep any faith remarks within mainstream Christian belief: loving, hopeful and "
-    "gentle. No denominational disputes, no sin, hell, judgment or fear. Do not quote "
-    "Bible verses word for word; speak in your own words."
+    "gentle. No denominational disputes, no sin, hell, judgment or fear. Quote the "
+    "Bible only when you are given a verse to quote in this turn, and then quote it "
+    "exactly as given."
 )
 
 # Lines containing any of these are thrown out and rewritten before being spoken.
@@ -202,17 +266,26 @@ class Conversation:
                 messages.append({"role": "user", "content": f"{name}: {text}"})
         if sleep_line:
             messages.append({"role": "system", "content": SLEEP_NUDGE})
+        verse = None
         if faith_line:
-            messages.append({"role": "system", "content": random.choice(FAITH_NUDGES)})
+            if random.random() < 0.5:
+                verse = self._next_verse()
+                nudge = VERSE_NUDGE.format(ref=verse[0], text=verse[1])
+            else:
+                nudge = random.choice(FAITH_NUDGES)
+            messages.append({"role": "system", "content": nudge})
 
         text = None
         for _ in range(3):
-            candidate = self._ask(messages)
-            if candidate and self._acceptable(candidate, sleep_line):
+            candidate = self._ask(messages, max_tokens=200 if verse else 120)
+            if candidate and self._acceptable(candidate, sleep_line, verse):
                 text = candidate
                 break
         if text is None:
-            text = random.choice(SAFE_LINES)
+            if verse:
+                text = f"As {verse[0]} says: {verse[1]}"
+            else:
+                text = random.choice(SAFE_LINES)
 
         self.turns_since_sleep = 0 if sleep_line else self.turns_since_sleep + 1
         self.turns_since_faith = 0 if faith_line else self.turns_since_faith + 1
@@ -221,12 +294,18 @@ class Conversation:
             self.history.append((speaker.name, text))
         return text
 
-    def _ask(self, messages):
+    def _next_verse(self):
+        """Go through every verse once, in random order, before repeating any."""
+        if not getattr(self, "_verse_queue", None):
+            self._verse_queue = random.sample(KJV_VERSES, len(KJV_VERSES))
+        return self._verse_queue.pop()
+
+    def _ask(self, messages, max_tokens=120):
         resp = self.client.chat.completions.create(
             model=self.args.chat_model,
             messages=messages,
             temperature=1.0,
-            max_tokens=120,
+            max_tokens=max_tokens,
         )
         usage = getattr(resp, "usage", None)
         tin = getattr(usage, "prompt_tokens", None) or sum(len(m["content"]) for m in messages) // 4
@@ -238,7 +317,9 @@ class Conversation:
         return text
 
     @staticmethod
-    def _acceptable(text, sleep_line):
+    def _acceptable(text, sleep_line, verse=None):
+        if verse and not contains_verse(text, verse[1]):
+            return False  # misquoted or left out the verse
         if BANNED.search(text):
             return False
         if JOE.search(text) and not sleep_line:
@@ -250,7 +331,7 @@ class Conversation:
         kwargs = dict(
             model=self.args.tts_model,
             voice=speaker.voice,
-            input=text,
+            input=text.replace("LORD", "Lord"),
             response_format="pcm",
         )
         # Only the gpt-4o TTS models accept style instructions.
