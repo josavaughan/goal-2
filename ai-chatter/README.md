@@ -1,7 +1,7 @@
 # AI Chatter
 
-Three AI voices talking quietly, endlessly, about ordinary things: **Ash**, a calm family
-friend with the deep, warm voice of a Black American man; **Coral**; and Coral's **Mom**, who is warm, slow and encouraging.
+Two AI voices talking quietly, endlessly, about ordinary things: **Coral** and her
+**Mom**, who is warm, slow and encouraging. There is no male voice.
 
 - The talk leans positive: gratitude, kindness, patience, hope, forgiveness and rest.
 - About every six lines, one of them thanks God or Jesus for something simple and good,
@@ -20,8 +20,7 @@ friend with the deep, warm voice of a Black American man; **Coral**; and Coral's
   version. When needed, the program waits a few extra seconds between lines.
 
 Words come from an OpenAI chat model (`gpt-4o-mini`) and voices from OpenAI
-text-to-speech (`gpt-4o-mini-tts`). Ash uses the "onyx" voice, Coral "coral", and Mom
-"sage". Names, voices and personalities are in the `SPEAKERS` list in `chatter.py`.
+text-to-speech (`gpt-4o-mini-tts`). Coral uses the "coral" voice and Mom "sage". Names, voices and personalities are in the `SPEAKERS` list in `chatter.py`.
 
 ## Setup on Bazzite (once)
 

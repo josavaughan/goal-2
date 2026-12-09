@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Three AI voices, Ash, Coral and Coral's Mom, talking quietly and endlessly about
+Two AI voices, Coral and her Mom, talking quietly and endlessly about
 ordinary things, out loud.
 
 - Text comes from an OpenAI chat model; each voice has its own OpenAI TTS voice.
@@ -72,24 +72,10 @@ class Speaker:
 
 SPEAKERS = [
     Speaker(
-        name="Ash",
-        voice="onyx",
-        personality=(
-            "You are mellow and a little philosophical, a close family friend of Coral "
-            "and her mother. You like noticing small, ordinary things: the weather, the "
-            "sound of a kettle, how socks go missing, why toast lands the way it does."
-        ),
-        voice_style=(
-            "Speak as a middle-aged Black American man with a deep, warm, resonant "
-            "baritone. Natural, dignified and kind, never exaggerated or a caricature. "
-            "Soft, calm and unhurried, like a late-night talk with family."
-        ),
-    ),
-    Speaker(
         name="Coral",
         voice="coral",
         personality=(
-            "You are warm, curious and easily amused. Mom, the third voice, is your "
+            "You are warm, curious and easily amused. Mom, the other voice, is your "
             "mother, and you call her Mom. You wander off on gentle tangents about "
             "everyday things: clouds, snacks, the colour of the sky, whether chairs "
             "have feelings."
@@ -101,7 +87,7 @@ SPEAKERS = [
         voice="sage",
         personality=(
             "You are Coral's mother: warm, patient, wise and encouraging. You call Coral "
-            "sweetheart or by name. You are fond of Ash. You gently notice the good in "
+            "sweetheart or by name. You gently notice the good in "
             "things, offer quiet encouragement, and like to share a simple, kind "
             "observation about life."
         ),
@@ -113,7 +99,7 @@ SPEAKERS = [
 ]
 
 RULES = (
-    "You are one of three voices, Ash, Coral and Mom, having an endless, relaxed "
+    "You are one of two voices, Coral and her Mom, having an endless, relaxed "
     "conversation about ordinary, everyday things. Rules:\n"
     "- Keep each reply to one to three short spoken sentences.\n"
     "- Lean toward the positive: gratitude, kindness, patience, hope, forgiveness, "
@@ -506,7 +492,7 @@ def main():
         limits.append(f"{args.hours:g} hours")
     if args.max_cost:
         limits.append(f"${args.max_cost:.2f}")
-    print("Ash, Coral and Mom, talking quietly. Press Ctrl+C to stop.")
+    print("Coral and Mom, talking quietly. Press Ctrl+C to stop.")
     print(f"Stops at: {', '.join(limits)}.\n" if limits else "\n")
     started = time.time()
 
